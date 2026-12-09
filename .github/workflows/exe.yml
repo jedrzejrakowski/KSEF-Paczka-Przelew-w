@@ -1,16 +1,26 @@
 name: Testy i KSeF-przelewy.exe
 
+# push obejmuje też tagi: tag vX.Y (np. v1.1) tworzy wydanie w Releases z gotowym exe
 on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
 
 jobs:
   exe:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: python test_ksef.py
+      - name: Tag zgodny z VERSION w okienku
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python -c "import re,sys; v=re.search(r'VERSION = \"(.+?)\"', open('ksef_przelewy_okno.py', encoding='utf-8').read())[1]; sys.exit(0 if 'v'+v == '${{ github.ref_name }}' else 'Tag ${{ github.ref_name }} nie zgadza sie z VERSION = '+v)"
       - run: python -m pip install pyinstaller
       # to samo polecenie co w zbuduj_exe.bat
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --icon ikona.ico --add-data "ikona.ico;." --name "KSeF-przelewy" ksef_przelewy_okno.py
@@ -18,3 +28,8 @@ jobs:
         with:
           name: KSeF-przelewy
           path: dist/KSeF-przelewy.exe
+      - name: Wydanie w Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "${{ github.ref_name }}" dist/KSeF-przelewy.exe --title "KSeF-przelewy ${{ github.ref_name }}" --notes "Pobierz KSeF-przelewy.exe ponizej i uruchom. Instrukcja i zasady dopasowania faktur w README."
+        env:
+          GH_TOKEN: ${{ github.token }}
