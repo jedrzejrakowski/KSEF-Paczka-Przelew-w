@@ -1,5 +1,5 @@
 """Sprawdzenie logiki bez API Betterfly: python test_ksef.py"""
-import io, json, tempfile, urllib.request
+import io, json, tempfile, urllib.parse, urllib.request
 from pathlib import Path
 
 import betterfly_ksef_przelewy as core
@@ -154,8 +154,26 @@ def test_fetch():
         urllib.request.urlopen = orig
 
 
+def test_fetch_until():
+    from datetime import date
+    seen = []
+
+    def fake(req, timeout):
+        seen.append(urllib.parse.unquote_plus(req.full_url))
+        return io.BytesIO(b"[]")
+    orig, urllib.request.urlopen = urllib.request.urlopen, fake
+    try:
+        core.fetch_invoices("t", date(2026, 6, 12), until=date(2026, 12, 9))
+        core.fetch_invoices("t", date(2026, 6, 12))
+    finally:
+        urllib.request.urlopen = orig
+    assert "IssueDate ge datetime'2026-06-12' and IssueDate lt datetime'2026-12-10'" in seen[0], seen[0]
+    assert " and " not in seen[1].split("$filter=")[1].split("&")[0], seen[1]
+
+
 if __name__ == "__main__":
     test()
     test_convert()
     test_fetch()
+    test_fetch_until()
     print("Test OK")
