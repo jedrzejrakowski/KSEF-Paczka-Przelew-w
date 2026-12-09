@@ -143,12 +143,13 @@ Program nie zgaduje. ✔ pojawia się tylko wtedy, gdy zgadzają się numer fakt
 Ustalone:
 1. Zostaje tylko program z okienkiem (decyzja autora).
 2. Program ma pobierać numery KSeF do paczki `.txt`, bo Betterfly nie robi tego sam (decyzja autora).
-
 3. Klienci płacą faktury **przed** zaksięgowaniem (odpowiedź autora). Rejestr VAT nie wystarcza jako źródło (punkt 11).
 4. Faktury bez rachunku zdarzają się **rzadko** (odpowiedź autora). Faktura bez rachunku, ale z NIP-em pasującym do dostawcy, może być wpisana bez ⚠. Faktura z nieznanym NIP-em: ⚠ i bez zmian.
 
+5. **Źródło faktur: wstępnie B** (odpowiedź autora: „może B”). Klient przed eksportem paczki przenosi faktury odebrane z KSeF do rejestru VAT zakupu w Betterfly. Program dalej czyta `vatpurchasebooks`, bo tylko ten zasób ma numer KSeF. Faktur zakupu (`purchaseinvoices`) nie dodajemy jako drugiego źródła, dopóki ktoś nie sprawdzi prawdziwym kluczem, że zwracają numer KSeF. Komunikat „brak dopasowania” ma mówić wprost: „Jeśli faktura jest w KSeF, przenieś ją do rejestru VAT zakupu i uruchom program ponownie”.
+
 Otwarte, do decyzji przed wdrożeniem:
-1. **Źródło faktur: A (API KSeF), B (proces w Betterfly) czy C (bez zmian)?** Od tego zależy reszta planu dopasowania.
+1. **Czy w B klient może sam przenieść fakturę z KSeF do rejestru VAT zakupu, czy robi to tylko biuro?** Jeśli tylko biuro, B oznacza, że biuro musi to zrobić przed każdą płatnością klienta, a to jest ten sam problem w innym miejscu. Sprawdzić na jednym kliencie: przenieść fakturę do rejestru, wyeksportować paczkę, uruchomić program.
 2. Sprawdzanie sumy kwot: tak / nie.
 3. MPP > 140 znaków: zostawić bez zmian czy skracać `/TXT/`.
 4. Test: osobny plik czy w module.
@@ -156,7 +157,7 @@ Otwarte, do decyzji przed wdrożeniem:
 Kolejność wdrożenia (każdy krok z testem):
 1. Usunięcie cmd + stany wyniku + licznik (B6) + polskie komunikaty + `report_callback_exception`.
 2. Dopasowanie: wszystkie faktury przed filtrem KSeF, regex z granicami, najdłuższe dopasowanie, wycinanie istniejących numerów KSeF, ⚠ dla kwoty, braku rachunku, powtórzeń, obcych numerów.
-3. Kontrola NIP (zależnie od decyzji 1).
+3. Kontrola NIP (ustalone w punkcie 4).
 4. MPP 140 / brak `/INV/`, ucięty opis.
 5. Stronicowanie.
 6. Raport w okienku + README + test w `zbuduj_exe.bat` + numer wersji w tytule okna.
