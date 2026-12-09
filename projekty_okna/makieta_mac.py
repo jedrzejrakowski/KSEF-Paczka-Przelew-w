@@ -1,0 +1,312 @@
+"""Makieta okna KSeF-przelewy w stylu macOS: kolorowe ikony, wykres, mało tekstu. Tylko PySide6 (LGPL).
+
+pip install PySide6
+python makieta_mac.py [zrzut.png]
+"""
+import sys
+
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap)
+from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+
+# Kolory systemowe Apple
+NIEBIESKI, FIOLET, POMARANCZ, ZIELONY, SZARY, CZERWONY, ZOLTY = (
+    "#0a84ff", "#bf5af2", "#ff9f0a", "#30d158", "#8e8e93", "#ff5f57", "#febc2e")
+TEKST, TEKST2 = "#1d1d1f", "#86868b"
+RAPORT = [  # status, odbiorca, krótko, kwota
+    ("ok", "ORLEN S.A.", "FV/11/0345", "1 234,56 zł"),
+    ("ok", "TAURON Sprzedaż", "F/2026/8812", "412,30 zł"),
+    ("juz", "Biuro Rachunkowe Abc", "numer był już w tytule", "615,00 zł"),
+    ("uwaga", "Kowalski Transport", "pasuje tylko kwota", "2 890,00 zł"),
+    ("ok", "Leasing Polska S.A.", "MPP · L/2026/11/77", "1 845,27 zł"),
+    ("uwaga", "Media Expert", "brak faktury w KSeF", "129,99 zł"),
+]
+STATUS = {"ok": (ZIELONY, "✓"), "juz": (SZARY, "="), "uwaga": (POMARANCZ, "!")}
+
+
+def krój():
+    rodziny = set(QFontDatabase.families())
+    return next((f for f in ("SF Pro Text", "Segoe UI Variable Text", "Inter", "Segoe UI") if f in rodziny), "Sans")
+
+
+F = None
+
+
+def font(rozmiar, waga=QFont.Normal):
+    f = QFont(F)
+    f.setPixelSize(rozmiar)
+    f.setWeight(waga)
+    return f
+
+
+class Ikona(QWidget):
+    """Kolorowy zaokrąglony kwadrat z prostym białym rysunkiem (jak ikony w Ustawieniach macOS)."""
+
+    def __init__(self, kolor, rysunek, rozmiar=40):
+        super().__init__()
+        self.kolor, self.rysunek = QColor(kolor), rysunek
+        self.setFixedSize(rozmiar, rozmiar)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        s = self.width()
+        g = QLinearGradient(0, 0, 0, s)
+        g.setColorAt(0, self.kolor.lighter(118))
+        g.setColorAt(1, self.kolor)
+        p.setPen(Qt.NoPen)
+        p.setBrush(g)
+        p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.25, s * 0.25)
+        p.setPen(QPen(QColor("white"), s * 0.07, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        u = s / 10
+        if self.rysunek == "klucz":
+            p.drawEllipse(QPointF(3.6 * u, 5 * u), 1.6 * u, 1.6 * u)
+            p.drawLine(QPointF(5.2 * u, 5 * u), QPointF(8 * u, 5 * u))
+            p.drawLine(QPointF(7.2 * u, 5 * u), QPointF(7.2 * u, 6.4 * u))
+        elif self.rysunek == "plik":
+            path = QPainterPath(QPointF(3 * u, 2.2 * u))
+            for x, y in ((5.8, 2.2), (7.2, 3.6), (7.2, 7.8), (3, 7.8), (3, 2.2)):
+                path.lineTo(x * u, y * u)
+            p.drawPath(path)
+            p.drawLine(QPointF(4.2 * u, 5 * u), QPointF(6 * u, 5 * u))
+            p.drawLine(QPointF(4.2 * u, 6.4 * u), QPointF(6 * u, 6.4 * u))
+        elif self.rysunek == "kalendarz":
+            p.drawRoundedRect(QRectF(2.6 * u, 3 * u, 4.8 * u, 4.6 * u), u * 0.6, u * 0.6)
+            p.drawLine(QPointF(2.6 * u, 4.5 * u), QPointF(7.4 * u, 4.5 * u))
+            p.drawLine(QPointF(4 * u, 2.2 * u), QPointF(4 * u, 3.4 * u))
+            p.drawLine(QPointF(6 * u, 2.2 * u), QPointF(6 * u, 3.4 * u))
+        elif self.rysunek == "logo":
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("white"))
+            p.setFont(font(int(s * 0.42), QFont.Bold))
+            p.setPen(QColor("white"))
+            p.drawText(QRectF(0, 0, s, s), Qt.AlignCenter, "K")
+
+
+class Kolko(QWidget):
+    """Wykres pierścieniowy: ile przelewów dopisano, ile już było, ile do sprawdzenia."""
+
+    def __init__(self, czesci, srodek, podpis):
+        super().__init__()
+        self.czesci, self.srodek, self.podpis = czesci, srodek, podpis
+        self.setFixedSize(150, 150)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(12, 12, 126, 126)
+        p.setPen(QPen(QColor("#ececf0"), 16))
+        p.drawEllipse(r)
+        suma, kat = sum(n for _, n in self.czesci), 90 * 16
+        for kolor, n in self.czesci:
+            dl = -int(360 * 16 * n / suma)
+            p.setPen(QPen(QColor(kolor), 16, Qt.SolidLine, Qt.FlatCap))
+            p.drawArc(r, kat, dl + 3 * 16)
+            kat += dl
+        p.setPen(QColor(TEKST))
+        p.setFont(font(34, QFont.Bold))
+        p.drawText(QRectF(0, 40, 150, 46), Qt.AlignCenter, self.srodek)
+        p.setPen(QColor(TEKST2))
+        p.setFont(font(12))
+        p.drawText(QRectF(0, 84, 150, 20), Qt.AlignCenter, self.podpis)
+
+
+class Karta(QWidget):
+    """Białe pole z zaokrągleniem i delikatnym cieniem."""
+
+    def __init__(self, tlo="#ffffff", promien=14):
+        super().__init__()
+        self.tlo, self.promien = QColor(tlo), promien
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -2)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 14))
+        p.drawRoundedRect(r.translated(0, 1.5), self.promien, self.promien)
+        p.setBrush(self.tlo)
+        p.drawRoundedRect(r, self.promien, self.promien)
+
+
+class Przycisk(QWidget):
+    def __init__(self, tekst, gradient=True, wysokosc=50):
+        super().__init__()
+        self.tekst, self.gradient = tekst, gradient
+        self.setFixedHeight(wysokosc)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect())
+        if self.gradient:
+            g = QLinearGradient(0, 0, r.width(), 0)
+            g.setColorAt(0, QColor(NIEBIESKI))
+            g.setColorAt(1, QColor(FIOLET))
+            p.setBrush(g)
+        else:
+            p.setBrush(QColor("#e8e8ed"))
+        p.setPen(Qt.NoPen)
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        p.setPen(QColor("white" if self.gradient else NIEBIESKI))
+        p.setFont(font(16 if self.gradient else 13, QFont.DemiBold))
+        p.drawText(r, Qt.AlignCenter, self.tekst)
+
+
+def etykieta(tekst, rozmiar=13, kolor=TEKST, waga=QFont.Normal):
+    e = QLabel(tekst)
+    e.setFont(font(rozmiar, waga))
+    e.setStyleSheet(f"color:{kolor}; background:transparent")
+    return e
+
+
+class Okno(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.resize(860, 820)
+        uk = QVBoxLayout(self)
+        uk.setContentsMargins(28, 52, 28, 26)
+        uk.setSpacing(16)
+
+        # nagłówek: logo + nazwa
+        g = QHBoxLayout()
+        g.setSpacing(14)
+        g.addWidget(Ikona(NIEBIESKI, "logo", 52))
+        t = QVBoxLayout()
+        t.setSpacing(0)
+        t.addWidget(etykieta("Numery KSeF", 24, waga=QFont.Bold))
+        t.addWidget(etykieta("do paczki przelewów z Betterfly", 13, TEKST2))
+        g.addLayout(t, 1)
+        uk.addLayout(g)
+
+        # trzy kafle ustawień
+        kafle = QHBoxLayout()
+        kafle.setSpacing(12)
+        for kolor, rys, tytul, wartosc, znak in (
+                (FIOLET, "klucz", "Klucz API", "Zapisany", "✓"),
+                (POMARANCZ, "plik", "Paczka · 6 przelewów", "paczka_12-09.txt", "›"),
+                (NIEBIESKI, "kalendarz", "Faktury z", "6 miesięcy", "›")):
+            k = Karta()
+            k.setFixedHeight(76)
+            kl = QHBoxLayout(k)
+            kl.setContentsMargins(14, 10, 14, 10)
+            kl.setSpacing(12)
+            kl.addWidget(Ikona(kolor, rys, 40))
+            tx = QVBoxLayout()
+            tx.setSpacing(1)
+            tx.addWidget(etykieta(tytul, 11, TEKST2))
+            tx.addWidget(etykieta(wartosc, 14, waga=QFont.DemiBold))
+            kl.addLayout(tx, 1)
+            kl.addWidget(etykieta(znak, 18, ZIELONY if znak == "✓" else "#c7c7cc", QFont.Bold))
+            kafle.addWidget(k)
+        uk.addLayout(kafle)
+
+        uk.addWidget(Przycisk("Dodaj numery KSeF"))
+
+        # wynik: wykres + liczby
+        wyn = Karta()
+        wl = QHBoxLayout(wyn)
+        wl.setContentsMargins(20, 14, 24, 14)
+        wl.setSpacing(24)
+        wl.addWidget(Kolko([(ZIELONY, 3), (SZARY, 1), (POMARANCZ, 2)], "3/6", "dopisano"))
+        liczby = QGridLayout()
+        liczby.setHorizontalSpacing(12)
+        liczby.setVerticalSpacing(10)
+        for i, (kolor, znak, n, opis) in enumerate(((ZIELONY, "✓", 3, "Dopisano"), (SZARY, "=", 1, "Już było"),
+                                                    (POMARANCZ, "!", 2, "Do sprawdzenia"))):
+            kropka = etykieta(znak, 13, "white", QFont.Bold)
+            kropka.setAlignment(Qt.AlignCenter)
+            kropka.setFixedSize(26, 26)
+            kropka.setStyleSheet(f"color:white; background:{kolor}; border-radius:13px")
+            liczby.addWidget(kropka, i, 0)
+            liczby.addWidget(etykieta(str(n), 22, kolor, QFont.Bold), i, 1)
+            liczby.addWidget(etykieta(opis, 14, TEKST), i, 2)
+        liczby.setColumnStretch(3, 1)
+        wl.addLayout(liczby, 1)
+        pr = QVBoxLayout()
+        pr.addStretch(1)
+        plik = Przycisk("Pokaż plik", gradient=False, wysokosc=36)
+        plik.setFixedWidth(130)
+        pr.addWidget(plik)
+        wl.addLayout(pr)
+        uk.addWidget(wyn)
+
+        # lista przelewów
+        lista = Karta()
+        ll = QVBoxLayout(lista)
+        ll.setContentsMargins(8, 8, 8, 8)
+        ll.setSpacing(2)
+        for st, kto, krotko, kwota in RAPORT:
+            kolor, znak = STATUS[st]
+            w = QWidget()
+            w.setAttribute(Qt.WA_StyledBackground)
+            w.setStyleSheet("background:#fff6e8; border-radius:10px" if st == "uwaga" else "background:transparent")
+            r = QHBoxLayout(w)
+            r.setContentsMargins(10, 6, 12, 6)
+            r.setSpacing(12)
+            k = etykieta(znak, 13, "white", QFont.Bold)
+            k.setAlignment(Qt.AlignCenter)
+            k.setFixedSize(28, 28)
+            k.setStyleSheet(f"color:white; background:{kolor}; border-radius:14px")
+            r.addWidget(k)
+            tx = QVBoxLayout()
+            tx.setSpacing(0)
+            tx.addWidget(etykieta(kto, 14, waga=QFont.DemiBold))
+            tx.addWidget(etykieta(krotko, 12, POMARANCZ if st == "uwaga" else TEKST2))
+            r.addLayout(tx, 1)
+            r.addWidget(etykieta(kwota, 14, waga=QFont.DemiBold))
+            ll.addWidget(w)
+        uk.addWidget(lista, 1)
+
+    def paintEvent(self, _):
+        """Tło okna i pasek tytułu w stylu macOS (okno bez ramki systemowej)."""
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        g = QLinearGradient(0, 0, 0, self.height())
+        g.setColorAt(0, QColor("#f7f8fc"))
+        g.setColorAt(1, QColor("#eef0fb"))
+        p.fillRect(self.rect(), g)
+        for i, kolor in enumerate((CZERWONY, ZOLTY, "#28c840")):
+            p.setPen(QPen(QColor(kolor).darker(112), 0.8))
+            p.setBrush(QColor(kolor))
+            p.drawEllipse(QPointF(22 + i * 20, 20), 6, 6)
+        p.setPen(QColor(TEKST2))
+        p.setFont(font(13, QFont.DemiBold))
+        p.drawText(QRectF(0, 8, self.width(), 24), Qt.AlignCenter, "KSeF-przelewy")
+
+
+def na_pulpicie(wnetrze):
+    """Tylko do zrzutu: okno z zaokrąglonymi rogami i cieniem na kolorowej tapecie."""
+    dpr = wnetrze.devicePixelRatio()
+    w, h, m = wnetrze.width() / dpr, wnetrze.height() / dpr, 44
+    obraz = QPixmap(int((w + 2 * m) * dpr), int((h + 2 * m) * dpr))
+    obraz.setDevicePixelRatio(dpr)
+    p = QPainter(obraz)
+    p.setRenderHint(QPainter.Antialiasing)
+    g = QLinearGradient(0, 0, w + 2 * m, h + 2 * m)
+    for poz, kolor in ((0, "#7aa7ff"), (0.5, "#b78cf2"), (1, "#ffb38a")):
+        g.setColorAt(poz, QColor(kolor))
+    p.fillRect(QRectF(0, 0, w + 2 * m, h + 2 * m), g)
+    for i in range(24, 0, -1):
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 4))
+        p.drawRoundedRect(QRectF(m - i, m - i + 12, w + 2 * i, h + 2 * i), 12 + i, 12 + i)
+    okno = QPainterPath()
+    okno.addRoundedRect(QRectF(m, m, w, h), 12, 12)
+    p.setClipPath(okno)
+    p.drawPixmap(int(m), int(m), wnetrze)
+    p.end()
+    return obraz
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    F = krój()
+    okno = Okno()
+    okno.setWindowFlag(Qt.FramelessWindowHint)
+    okno.show()
+    if len(sys.argv) > 1:
+        QTimer.singleShot(800, lambda: (na_pulpicie(okno.grab()).save(sys.argv[1]), app.quit()))
+    app.exec()

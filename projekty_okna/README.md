@@ -126,3 +126,19 @@ daty i pasek z podsumowaniem nad tabelą. Motyw jasny i ciemny przełącza się 
   „windows11”. Wygląda prawie tak samo, ale ma mniej gotowych elementów.
 - **Zmiana w kodzie:** nowy plik okna (około 200 linii) i zmiana w budowaniu exe. Logika
   i testy bez zmian.
+
+---
+
+## 6. Styl macOS (`makieta_mac.py`)
+
+![macOS](mac.png)
+
+Mniej tekstu, więcej grafiki, wyraźne kolory systemowe Apple:
+
+- kolorowe ikony ustawień;
+- przycisk z gradientem;
+- wykres pierścieniowy z liczbami;
+- lista przelewów z kolorowymi znaczkami statusu, w której problemy są podświetlone na pomarańczowo.
+
+Pasek tytułu ma „światła” jak w macOS, więc okno jest bez systemowej ramki Windows.
+Wystarczy sam PySide6 na licencji LGPL, bez kontrolek Fluent na GPL.
