@@ -6,7 +6,7 @@ Program dopisuje numery KSeF do tytułów przelewów w paczce wyeksportowanej z 
 
 ## Jak używać
 
-1. Pobierz `KSeF-przelewy.exe` z zakładki **Releases** i uruchom go. Przy pierwszym uruchomieniu Windows może pokazać ostrzeżenie: kliknij **Więcej informacji → Uruchom mimo to**.
+1. Pobierz **[KSeF-przelewy.exe](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases/latest/download/KSeF-przelewy.exe)** (zawsze najnowsza wersja; wcześniejsze w zakładce [Releases](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases)) i uruchom go. Przy pierwszym uruchomieniu Windows może pokazać ostrzeżenie: kliknij **Więcej informacji → Uruchom mimo to**.
 2. Wpisz **Client ID** i **Client Secret** z Betterfly (Ustawienia → Konto i profil → Publiczne API). Program zapamięta je zaszyfrowane na tym komputerze.
 3. W Betterfly wyeksportuj paczkę przelewów do pliku i wskaż ją przyciskiem **Wybierz plik…**.
 4. Kliknij **Dodaj numery KSeF**. Obok paczki powstanie plik z dopiskiem `_ksef`, np. `przelewy_ksef.txt`.
@@ -41,6 +41,8 @@ Obsługiwany format paczki: Elixir-O (plik tekstowy, pola rozdzielone przecinkam
 Wymagany Windows 10 lub nowszy i Python 3.10+. Kliknij dwa razy `zbuduj_exe.bat`. Gotowy program pojawi się w folderze `dist`.
 
 Przed budowaniem skrypt uruchamia testy (`python test_ksef.py`). Jeśli test nie przejdzie, `.exe` nie powstanie.
+
+Nowa wersja dla klientów: zmień `VERSION` w `ksef_przelewy_okno.py`, potem w GitHub **Releases → Draft a new release** z tagiem `v` + ta sama wersja (np. `v1.2`) → **Publish release**. GitHub sam zbuduje `.exe` i dołączy go do wydania.
 
 ## Licencja
 
