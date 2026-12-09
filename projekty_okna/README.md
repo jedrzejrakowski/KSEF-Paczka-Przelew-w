@@ -149,3 +149,16 @@ Wystarczy sam PySide6 na licencji LGPL, bez kontrolek Fluent na GPL.
 
 Pojawia się przy pierwszym uruchomieniu i po kliknięciu kafla „Klucz API”. Okno główne pod
 spodem jest rozmyte, a karta z kluczem wysuwa się na środek, jak arkusze w macOS.
+
+### Zakres dat faktur
+
+![Zakres dat](mac_daty.png)
+
+Po kliknięciu kafla „Faktury od – do” otwiera się okno wyboru zakresu dat:
+
+- szybkie zakresy: ten miesiąc, 3, 6 i 12 miesięcy, ten rok;
+- dwie kartki kalendarza z zaznaczonym zakresem;
+- pola „Od” i „Do” do wpisania daty ręcznie.
+
+W logice potrzebny jest dodatkowy warunek w zapytaniu do Betterfly:
+`IssueDate le datetime'<do>'`, obok obecnego `IssueDate ge datetime'<od>'`.

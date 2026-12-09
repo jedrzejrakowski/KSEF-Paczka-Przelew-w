@@ -3,6 +3,7 @@
 pip install PySide6
 python makieta_mac.py [zrzut.png]           okno główne
 python makieta_mac.py klucz [zrzut.png]     okno klucza API nad oknem głównym
+python makieta_mac.py daty [zrzut.png]      wybór zakresu dat faktur
 """
 import sys
 
@@ -190,7 +191,7 @@ class Okno(QWidget):
         for kolor, rys, tytul, wartosc, znak in (
                 (FIOLET, "klucz", "Klucz API", "Zapisany", "✓"),
                 (POMARANCZ, "plik", "Paczka · 6 przelewów", "paczka_12-09.txt", "›"),
-                (NIEBIESKI, "kalendarz", "Faktury z", "6 miesięcy", "›")):
+                (NIEBIESKI, "kalendarz", "Faktury od – do", "12.06 – 09.12.2026", "›")):
             k = Karta()
             k.setFixedHeight(76)
             kl = QHBoxLayout(k)
@@ -375,6 +376,114 @@ class OknoKlucza(QWidget):
         uk.addLayout(b)
 
 
+class Miesiac(QWidget):
+    """Kartka kalendarza z zaznaczonym zakresem dat (początek i koniec w kółkach)."""
+    NAZWY = ["Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec", "Lipiec", "Sierpień", "Wrzesień",
+             "Październik", "Listopad", "Grudzień"]
+
+    def __init__(self, rok, miesiac, od, do):
+        super().__init__()
+        self.rok, self.miesiac, self.od, self.do = rok, miesiac, od, do
+        self.setFixedSize(252, 246)
+
+    def paintEvent(self, _):
+        import calendar
+        from datetime import date
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QColor(TEKST))
+        p.setFont(font(14, QFont.Bold))
+        p.drawText(QRectF(0, 0, 252, 24), Qt.AlignCenter, f"{self.NAZWY[self.miesiac - 1]} {self.rok}")
+        p.setFont(font(11, QFont.DemiBold))
+        p.setPen(QColor(TEKST2))
+        for i, d in enumerate(("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd")):
+            p.drawText(QRectF(i * 36, 30, 36, 18), Qt.AlignCenter, d)
+        for r, tydzien in enumerate(calendar.Calendar().monthdatescalendar(self.rok, self.miesiac)):
+            y = 54 + r * 32
+            for c, dzien in enumerate(tydzien):
+                if dzien.month != self.miesiac:
+                    continue
+                x = c * 36
+                w_zakresie = self.od <= dzien <= self.do
+                if w_zakresie:  # pasek zakresu
+                    lewo = x + (18 if dzien == self.od else 0)
+                    prawo = x + (18 if dzien == self.do else 36)
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor("#dcebff"))
+                    p.drawRect(QRectF(lewo, y + 2, prawo - lewo, 28))
+                krancowy = dzien in (self.od, self.do)
+                if krancowy:
+                    p.setBrush(QColor(NIEBIESKI))
+                    p.drawEllipse(QPointF(x + 18, y + 16), 14, 14)
+                dzis = dzien == date(2026, 12, 9)
+                p.setPen(QColor("white" if krancowy else (NIEBIESKI if w_zakresie else TEKST)))
+                p.setFont(font(13, QFont.Bold if krancowy or dzis else QFont.Normal))
+                p.drawText(QRectF(x, y, 36, 32), Qt.AlignCenter, str(dzien.day))
+
+
+class OknoDat(QWidget):
+    """Arkusz wyboru zakresu dat: szybkie zakresy, dwie kartki kalendarza, pola Od i Do."""
+
+    def __init__(self):
+        super().__init__()
+        from datetime import date
+        self.setFixedWidth(600)
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setStyleSheet("OknoDat{background:#fbfbfd}")
+        uk = QVBoxLayout(self)
+        uk.setContentsMargins(28, 22, 28, 22)
+        uk.setSpacing(12)
+        g = QHBoxLayout()
+        g.setSpacing(12)
+        g.addWidget(Ikona(NIEBIESKI, "kalendarz", 40))
+        t = QVBoxLayout()
+        t.setSpacing(0)
+        t.addWidget(etykieta("Faktury z okresu", 18, waga=QFont.Bold))
+        t.addWidget(etykieta("data wystawienia w rejestrze VAT zakupu", 12, TEKST2))
+        g.addLayout(t, 1)
+        uk.addLayout(g)
+        szybkie = QHBoxLayout()
+        szybkie.setSpacing(6)
+        for tekst, wybrany in (("Ten miesiąc", False), ("3 mies.", False), ("6 mies.", True), ("12 mies.", False),
+                               ("Ten rok", False), ("Własny", False)):
+            e = etykieta(tekst, 12, "white" if wybrany else TEKST, QFont.DemiBold)
+            e.setAlignment(Qt.AlignCenter)
+            e.setFixedHeight(30)
+            e.setStyleSheet(f"color:{'white' if wybrany else TEKST}; background:{NIEBIESKI if wybrany else '#ececf0'};"
+                            " border-radius:15px; padding:0 12px")
+            szybkie.addWidget(e)
+        szybkie.addStretch(1)
+        uk.addLayout(szybkie)
+        od, do = date(2026, 6, 12), date(2026, 12, 9)
+        kal = QHBoxLayout()
+        kal.setSpacing(40)
+        kal.addWidget(Miesiac(2026, 6, od, do))
+        kal.addWidget(Miesiac(2026, 12, od, do))
+        uk.addLayout(kal)
+        pola = QHBoxLayout()
+        pola.setSpacing(10)
+        for nazwa, wartosc, aktywne in (("Od", "12.06.2026", True), ("Do", "09.12.2026", False)):
+            k = QVBoxLayout()
+            k.setSpacing(4)
+            k.addWidget(etykieta(nazwa, 12, TEKST2, QFont.DemiBold))
+            k.addWidget(pole(wartosc, aktywne=aktywne))
+            pola.addLayout(k)
+            if nazwa == "Od":
+                strz = etykieta("→", 18, TEKST2)
+                strz.setAlignment(Qt.AlignBottom)
+                pola.addWidget(strz)
+        uk.addLayout(pola)
+        uk.addWidget(etykieta("181 dni", 12, TEKST2))
+        uk.addSpacing(6)
+        b = QHBoxLayout()
+        b.setSpacing(10)
+        b.addStretch(1)
+        for w in (Przycisk("Anuluj", gradient=False, wysokosc=40), Przycisk("Zastosuj", wysokosc=40, kolor=NIEBIESKI)):
+            w.setFixedWidth(150)
+            b.addWidget(w)
+        uk.addLayout(b)
+
+
 def z_arkuszem(tlo, arkusz):
     """Tylko do zrzutu: rozmyte okno główne, nad nim arkusz klucza (jak arkusze w macOS)."""
     dpr = tlo.devicePixelRatio()
@@ -390,7 +499,7 @@ def z_arkuszem(tlo, arkusz):
     p.fillRect(QRectF(0, 0, w, h), QColor(30, 30, 50, 70))
     p.drawPixmap(QRectF(0, 0, w, 40), tlo, QRectF(0, 0, tlo.width(), 40 * dpr))  # pasek tytułu ostry
     aw, ah = arkusz.width() / arkusz.devicePixelRatio(), arkusz.height() / arkusz.devicePixelRatio()
-    x, y = (w - aw) / 2, 120
+    x, y = (w - aw) / 2, max(60, min(120, (h - ah) / 2))
     for i in range(20, 0, -1):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 6))
@@ -407,19 +516,19 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     F = krój()
     argumenty = sys.argv[1:]
-    klucz = bool(argumenty) and argumenty[0] == "klucz"
-    if klucz:
+    tryb = argumenty[0] if argumenty and argumenty[0] in ("klucz", "daty") else ""
+    if tryb:
         argumenty = argumenty[1:]
     okno = Okno()
     okno.setWindowFlag(Qt.FramelessWindowHint)
     okno.show()
-    arkusz = OknoKlucza()
-    if klucz:
+    arkusz = {"klucz": OknoKlucza, "daty": OknoDat}.get(tryb, QWidget)()
+    if tryb:
         arkusz.show()
 
     def zrzut():
         obraz = okno.grab()
-        if klucz:
+        if tryb:
             obraz = z_arkuszem(obraz, arkusz.grab())
         na_pulpicie(obraz).save(argumenty[0])
         app.quit()
