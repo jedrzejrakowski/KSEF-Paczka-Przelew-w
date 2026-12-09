@@ -6,12 +6,19 @@ Program dopisuje numery KSeF do tytułów przelewów w paczce wyeksportowanej z 
 
 ## Jak używać
 
-1. Pobierz **[KSeF-przelewy.exe](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases/latest/download/KSeF-przelewy.exe)** (zawsze najnowsza wersja; wcześniejsze w zakładce [Releases](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases)) i uruchom go. Przy pierwszym uruchomieniu Windows może pokazać ostrzeżenie: kliknij **Więcej informacji → Uruchom mimo to**.
+1. Pobierz **[KSeF-przelewy.exe](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases/latest/download/KSeF-przelewy.exe)** (zawsze najnowsza wersja, obecnie [1.2](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases/download/v1.2/KSeF-przelewy.exe); wcześniejsze w zakładce [Releases](https://github.com/jedrzejrakowski/KSEF-Paczka-Przelew-w/releases)) i uruchom go. Przy pierwszym uruchomieniu Windows może pokazać ostrzeżenie: kliknij **Więcej informacji → Uruchom mimo to**.
 2. Przy pierwszym uruchomieniu wpisz **Client ID** i **Client Secret** z Betterfly (Ustawienia → Konto i profil → Publiczne API). Program zapamięta je zaszyfrowane na tym komputerze. Klucz zmienisz później kafelkiem **Klucz API**.
 3. W Betterfly wyeksportuj paczkę przelewów do pliku. Wskaż ją kafelkiem **Paczka** albo przeciągnij plik na okno programu.
 4. Kafelkiem **Faktury od – do** wybierz okres wystawienia faktur (domyślnie ostatnie 6 miesięcy).
 5. Kliknij **Dodaj numery KSeF**. Obok paczki powstanie plik z dopiskiem `_ksef`, np. `przelewy_ksef.txt`.
 6. Wgraj plik `_ksef` w bankowości. **Przed podpisaniem sprawdź tytuły przelewów**, zwłaszcza te oznaczone w programie pomarańczowym znakiem **!** (są na górze listy).
+
+## Co nowego w wersji 1.2
+
+- Nowe okno: kafelki z kluczem API, paczką i zakresem dat, wykres wyniku i lista przelewów (te do sprawdzenia na górze).
+- Zakres dat faktur **od – do** wybierany w kalendarzu (wcześniej tylko „od daty”).
+- Paczkę można przeciągnąć na okno, a raport skopiować przyciskiem **Kopiuj raport**.
+- Okno nie zamarza podczas pobierania faktur. Zapisany klucz API z wersji 1.1 działa dalej.
 
 ## Zanim wyeksportujesz paczkę
 
