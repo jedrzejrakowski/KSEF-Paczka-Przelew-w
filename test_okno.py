@@ -1,5 +1,5 @@
 """Test okna bez ekranu: klucz, zakres dat, pełny przebieg z udawanym Betterfly, błąd. Uruchom: python test_okno.py"""
-import os, sys, tempfile, time
+import os, sys, tempfile, time, urllib.error
 from datetime import date
 from pathlib import Path
 
@@ -22,8 +22,27 @@ def czekaj(w):
             return
 
 
+def polacz(w, odpowiedz):
+    """Zapis klucza z udawaną odpowiedzią Betterfly na prośbę o token; zwraca tekst kafla klucza."""
+    def token(cid, sec):
+        time.sleep(0.05)
+        if isinstance(odpowiedz, Exception):
+            raise odpowiedz
+        return "tok"
+    core.get_token = token
+    w.karta_klucza._zapisz()
+    assert w.k_klucz.wartosc.text() == "Łączę z Betterfly…"
+    for _ in range(100):
+        QTest.qWait(20)
+        if w.polaczenie is not None:
+            break
+    return w.k_klucz.wartosc.text()
+
+
 def test():
     app = QApplication.instance() or QApplication([])
+    stary_token = core.get_token
+    core.get_token = lambda c, s: "tok"  # test nie łączy się z prawdziwym Betterfly
     w = okno.App()
     w.show()
     # klucz: pusty zapis nie zamyka arkusza, poprawny zapisuje
@@ -32,9 +51,14 @@ def test():
     assert w.ark_klucz.isVisible() and w.tresc.graphicsEffect() is not None
     w.karta_klucza.cid.setText("id-1")
     w.karta_klucza.sec.setText("tajny")
-    w.karta_klucza._zapisz()
+    assert polacz(w, PermissionError("Betterfly odrzucił klucz API. Sprawdź Client ID i Client Secret.")) \
+        == "Klucz odrzucony" and "Client Secret" in w.k_klucz.toolTip()
     assert not w.ark_klucz.isVisible() and w.tresc.graphicsEffect() is None
     assert w.klucz == ("id-1", "tajny") and okno.load_key() == {"id": "id-1", "secret": "tajny"}
+    assert polacz(w, urllib.error.URLError("offline")) == "Brak połączenia" and "internet" in w.k_klucz.toolTip()
+    assert polacz(w, None) == "Połączono z Betterfly"
+    w._wynik_polaczenia(("stary", "klucz"), "Brak połączenia z Betterfly.")  # spóźniony wynik starego klucza
+    assert w.polaczenie is True
     # daty: szybki zakres, ręczne pola, zła data, klik w kalendarz
     w.pokaz_daty()
     w.karta_dat._szybki(3)
@@ -74,6 +98,7 @@ def test():
         assert w.strony.currentIndex() == 2 and "Elixir" in w.blad_tekst.text()
     finally:
         core.get_token, core.fetch_invoices = stare
+        core.get_token = stary_token
     assert okno.krotko(core.DOPISANO, "MPP: FV 1 → 123-X") == "MPP · FV 1"
     assert okno.krotko(core.DOPISANO, "A → K1, B → K2; uwaga") == "A, B; uwaga"
     w.close()

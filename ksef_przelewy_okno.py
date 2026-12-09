@@ -735,6 +735,18 @@ class Wiersz(QWidget):
 class Sygnaly(QObject):
     gotowe = Signal(object)
     blad = Signal(str)
+    polaczenie = Signal(object, object)  # (klucz, True albo komunikat błędu)
+
+
+def komunikat(e):
+    """Błąd połączenia z Betterfly jako zdanie dla użytkownika."""
+    if isinstance(e, urllib.error.HTTPError):
+        return f"Błąd Betterfly (HTTP {e.code}). Spróbuj za chwilę."
+    if isinstance(e, urllib.error.URLError):
+        return "Brak połączenia z Betterfly. Sprawdź internet."
+    if isinstance(e, (ValueError, RuntimeError, OSError)):
+        return str(e)
+    return f"Nieoczekiwany błąd: {type(e).__name__}: {e}"  # exe nie ma konsoli - każdy błąd musi trafić do okna
 
 
 # ---------------------------------------------------------------- okno główne
@@ -754,6 +766,7 @@ class App(QWidget):
         zapisany = load_key()
         self.klucz = (zapisany.get("id", ""), zapisany.get("secret", ""))
         self.pamietaj = bool(zapisany) or not CONFIG.exists()
+        self.polaczenie = None  # None: nie sprawdzono, True: połączono, tekst: błąd
         self.sciezka, self.wynik, self.raport = "", None, ""
         self.do = date.today()
         self.od = minus_miesiace(self.do, 6)
@@ -808,7 +821,9 @@ class App(QWidget):
         self.sygnaly = Sygnaly()
         self.sygnaly.gotowe.connect(self._gotowe)
         self.sygnaly.blad.connect(self._blad)
+        self.sygnaly.polaczenie.connect(self._wynik_polaczenia)
         self._odswiez_kafle()
+        self.sprawdz_polaczenie()
 
     # ---- strony obszaru wyniku
     def _strona_pusta(self):
@@ -893,10 +908,18 @@ class App(QWidget):
 
     # ---- kafle
     def _odswiez_kafle(self):
-        if all(self.klucz):
-            self.k_klucz.ustaw("Klucz API", "Zapisany" if self.pamietaj else "Wpisany (do zamknięcia)", "✓", ZIELONY)
-        else:
+        tytul = "Klucz API" if self.pamietaj else "Klucz API · do zamknięcia programu"
+        if not all(self.klucz):
             self.k_klucz.ustaw("Klucz API", "Wpisz klucz", "!", POMARANCZ)
+        elif self.polaczenie is None:
+            self.k_klucz.ustaw(tytul, "Łączę z Betterfly…", "…", TEKST2)
+        elif self.polaczenie is True:
+            self.k_klucz.ustaw(tytul, "Połączono z Betterfly", "✓", ZIELONY)
+        else:
+            odrzucony = "odrzucił klucz" in self.polaczenie
+            self.k_klucz.ustaw(tytul, "Klucz odrzucony" if odrzucony else "Brak połączenia", "!",
+                               CZERWONY if odrzucony else POMARANCZ)
+            self.k_klucz.setToolTip(self.polaczenie)
         if self.sciezka:
             n = przelewy_w_paczce(self.sciezka)
             self.k_paczka.ustaw(f"Paczka · {n} przelewów" if n else "Paczka", Path(self.sciezka).name)
@@ -920,7 +943,26 @@ class App(QWidget):
             QMessageBox.warning(self, "Klucz", "Nie udało się zapisać klucza na tym komputerze. "
                                                "Klucz działa do zamknięcia programu.")
         self.ark_klucz.schowaj()
+        self.sprawdz_polaczenie()
+
+    def sprawdz_polaczenie(self):
+        """Pobiera token w tle: kafel pokazuje, czy klucz działa, zanim użytkownik coś uruchomi."""
+        self.polaczenie = None
         self._odswiez_kafle()
+        if all(self.klucz):
+            threading.Thread(target=self._test_polaczenia, args=(self.klucz,), daemon=True).start()
+
+    def _test_polaczenia(self, klucz):
+        try:
+            core.get_token(*klucz)
+            self.sygnaly.polaczenie.emit(klucz, True)
+        except Exception as e:
+            self.sygnaly.polaczenie.emit(klucz, komunikat(e))
+
+    def _wynik_polaczenia(self, klucz, wynik):
+        if klucz == self.klucz:  # wynik dla klucza zmienionego w międzyczasie - pomiń
+            self.polaczenie = wynik
+            self._odswiez_kafle()
 
     def pokaz_daty(self):
         self.karta_dat._ustaw(self.od, self.do)
@@ -971,14 +1013,8 @@ class App(QWidget):
             invoices = core.fetch_invoices(core.get_token(cid, sec), od, until=do)
             wynik, raport = core.convert(sciezka, invoices)
             self.sygnaly.gotowe.emit((invoices, wynik, raport, od, do))
-        except urllib.error.HTTPError as e:
-            self.sygnaly.blad.emit(f"Błąd Betterfly (HTTP {e.code}). Spróbuj za chwilę.")
-        except urllib.error.URLError:
-            self.sygnaly.blad.emit("Brak połączenia z Betterfly. Sprawdź internet.")
-        except (ValueError, RuntimeError, OSError) as e:
-            self.sygnaly.blad.emit(str(e))
-        except Exception as e:  # exe nie ma konsoli - każdy błąd musi trafić do okna
-            self.sygnaly.blad.emit(f"Nieoczekiwany błąd: {type(e).__name__}: {e}")
+        except Exception as e:
+            self.sygnaly.blad.emit(komunikat(e))
 
     def _koniec(self):
         QApplication.restoreOverrideCursor()
@@ -993,6 +1029,8 @@ class App(QWidget):
     def _gotowe(self, dane):
         self._koniec()
         invoices, self.wynik, raport, od, do = dane
+        self.polaczenie = True  # skoro faktury przyszły, klucz działa
+        self._odswiez_kafle()
         self.pokaz_wynik(invoices, raport, od, do)
 
     def pokaz_wynik(self, invoices, raport, od, do):
