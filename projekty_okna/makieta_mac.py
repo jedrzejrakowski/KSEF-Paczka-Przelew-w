@@ -1,14 +1,15 @@
 """Makieta okna KSeF-przelewy w stylu macOS: kolorowe ikony, wykres, mało tekstu. Tylko PySide6 (LGPL).
 
 pip install PySide6
-python makieta_mac.py [zrzut.png]
+python makieta_mac.py [zrzut.png]           okno główne
+python makieta_mac.py klucz [zrzut.png]     okno klucza API nad oknem głównym
 """
 import sys
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap)
-from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 # Kolory systemowe Apple
 NIEBIESKI, FIOLET, POMARANCZ, ZIELONY, SZARY, CZERWONY, ZOLTY = (
@@ -132,16 +133,18 @@ class Karta(QWidget):
 
 
 class Przycisk(QWidget):
-    def __init__(self, tekst, gradient=True, wysokosc=50):
+    def __init__(self, tekst, gradient=True, wysokosc=50, kolor=None):
         super().__init__()
-        self.tekst, self.gradient = tekst, gradient
+        self.tekst, self.gradient, self.kolor = tekst, gradient, kolor
         self.setFixedHeight(wysokosc)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect())
-        if self.gradient:
+        if self.kolor:
+            p.setBrush(QColor(self.kolor))
+        elif self.gradient:
             g = QLinearGradient(0, 0, r.width(), 0)
             g.setColorAt(0, QColor(NIEBIESKI))
             g.setColorAt(1, QColor(FIOLET))
@@ -150,8 +153,8 @@ class Przycisk(QWidget):
             p.setBrush(QColor("#e8e8ed"))
         p.setPen(Qt.NoPen)
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
-        p.setPen(QColor("white" if self.gradient else NIEBIESKI))
-        p.setFont(font(16 if self.gradient else 13, QFont.DemiBold))
+        p.setPen(QColor("white" if self.gradient or self.kolor else NIEBIESKI))
+        p.setFont(font(16 if self.gradient and not self.kolor else 13, QFont.DemiBold))
         p.drawText(r, Qt.AlignCenter, self.tekst)
 
 
@@ -301,12 +304,126 @@ def na_pulpicie(wnetrze):
     return obraz
 
 
+class Przelacznik(QWidget):
+    """Przełącznik jak w macOS (włączony: zielony)."""
+
+    def __init__(self, wlaczony=True):
+        super().__init__()
+        self.wlaczony = wlaczony
+        self.setFixedSize(42, 24)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ZIELONY if self.wlaczony else "#e5e5ea"))
+        p.drawRoundedRect(QRectF(0, 0, 42, 24), 12, 12)
+        p.setBrush(QColor("white"))
+        p.drawEllipse(QPointF(30 if self.wlaczony else 12, 12), 10, 10)
+
+
+def pole(tekst, ukryj=False, aktywne=False):
+    e = QLineEdit(tekst)
+    e.setFont(font(14))
+    if ukryj:
+        e.setEchoMode(QLineEdit.Password)
+    obwodka = f"2px solid {NIEBIESKI}" if aktywne else "1px solid #d2d2d7"
+    e.setStyleSheet(f"QLineEdit{{background:white; border:{obwodka}; border-radius:9px; padding:8px 10px;"
+                    f" color:{TEKST}}}")
+    e.setFixedHeight(40)
+    return e
+
+
+class OknoKlucza(QWidget):
+    """Arkusz z kluczem API: pokazuje się przy pierwszym uruchomieniu i po kliknięciu kafla „Klucz API”."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedWidth(440)
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setStyleSheet("OknoKlucza{background:#fbfbfd}")
+        uk = QVBoxLayout(self)
+        uk.setContentsMargins(30, 26, 30, 24)
+        uk.setSpacing(6)
+        ik = Ikona(FIOLET, "klucz", 56)
+        uk.addWidget(ik, 0, Qt.AlignHCenter)
+        uk.addSpacing(6)
+        t = etykieta("Klucz API Betterfly", 18, waga=QFont.Bold)
+        t.setAlignment(Qt.AlignCenter)
+        uk.addWidget(t)
+        g = etykieta("Ustawienia  ›  Konto i profil  ›  Publiczne API", 12, TEKST2)
+        g.setAlignment(Qt.AlignCenter)
+        uk.addWidget(g)
+        uk.addSpacing(14)
+        uk.addWidget(etykieta("Client ID", 12, TEKST2, QFont.DemiBold))
+        uk.addWidget(pole("3f9a1c2e-77b0-4d1e-9a51-0c2d8e6f1b44", aktywne=True))
+        uk.addSpacing(6)
+        uk.addWidget(etykieta("Client Secret", 12, TEKST2, QFont.DemiBold))
+        uk.addWidget(pole("x" * 28, ukryj=True))
+        uk.addSpacing(10)
+        z = QHBoxLayout()
+        z.addWidget(etykieta("Zapamiętaj na tym komputerze", 14))
+        z.addStretch(1)
+        z.addWidget(Przelacznik())
+        uk.addLayout(z)
+        uk.addWidget(etykieta("Klucz jest zaszyfrowany i działa tylko na Twoim koncie Windows.", 11, TEKST2))
+        uk.addSpacing(16)
+        b = QHBoxLayout()
+        b.setSpacing(10)
+        b.addWidget(Przycisk("Anuluj", gradient=False, wysokosc=40))
+        b.addWidget(Przycisk("Zapisz", wysokosc=40, kolor=NIEBIESKI))
+        uk.addLayout(b)
+
+
+def z_arkuszem(tlo, arkusz):
+    """Tylko do zrzutu: rozmyte okno główne, nad nim arkusz klucza (jak arkusze w macOS)."""
+    dpr = tlo.devicePixelRatio()
+    w, h = tlo.width() / dpr, tlo.height() / dpr
+    maly = tlo.scaled(int(tlo.width() / 10), int(tlo.height() / 10), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    rozmyte = maly.scaled(tlo.width(), tlo.height(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    rozmyte.setDevicePixelRatio(dpr)
+    wynik = QPixmap(tlo.size())
+    wynik.setDevicePixelRatio(dpr)
+    p = QPainter(wynik)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.drawPixmap(0, 0, rozmyte)
+    p.fillRect(QRectF(0, 0, w, h), QColor(30, 30, 50, 70))
+    p.drawPixmap(QRectF(0, 0, w, 40), tlo, QRectF(0, 0, tlo.width(), 40 * dpr))  # pasek tytułu ostry
+    aw, ah = arkusz.width() / arkusz.devicePixelRatio(), arkusz.height() / arkusz.devicePixelRatio()
+    x, y = (w - aw) / 2, 120
+    for i in range(20, 0, -1):
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 6))
+        p.drawRoundedRect(QRectF(x - i, y - i + 10, aw + 2 * i, ah + 2 * i), 16 + i, 16 + i)
+    sciezka = QPainterPath()
+    sciezka.addRoundedRect(QRectF(x, y, aw, ah), 16, 16)
+    p.setClipPath(sciezka)
+    p.drawPixmap(int(x), int(y), arkusz)
+    p.end()
+    return wynik
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     F = krój()
+    argumenty = sys.argv[1:]
+    klucz = bool(argumenty) and argumenty[0] == "klucz"
+    if klucz:
+        argumenty = argumenty[1:]
     okno = Okno()
     okno.setWindowFlag(Qt.FramelessWindowHint)
     okno.show()
-    if len(sys.argv) > 1:
-        QTimer.singleShot(800, lambda: (na_pulpicie(okno.grab()).save(sys.argv[1]), app.quit()))
+    arkusz = OknoKlucza()
+    if klucz:
+        arkusz.show()
+
+    def zrzut():
+        obraz = okno.grab()
+        if klucz:
+            obraz = z_arkuszem(obraz, arkusz.grab())
+        na_pulpicie(obraz).save(argumenty[0])
+        app.quit()
+
+    if argumenty:
+        QTimer.singleShot(800, zrzut)
     app.exec()

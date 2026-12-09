@@ -142,3 +142,10 @@ Mniej tekstu, więcej grafiki, wyraźne kolory systemowe Apple:
 
 Pasek tytułu ma „światła” jak w macOS, więc okno jest bez systemowej ramki Windows.
 Wystarczy sam PySide6 na licencji LGPL, bez kontrolek Fluent na GPL.
+
+### Klucz API
+
+![Klucz API](mac_klucz.png)
+
+Pojawia się przy pierwszym uruchomieniu i po kliknięciu kafla „Klucz API”. Okno główne pod
+spodem jest rozmyte, a karta z kluczem wysuwa się na środek, jak arkusze w macOS.
