@@ -112,6 +112,55 @@ class Okno(QWidget):
 
 
 
+def z_ramka(wnetrze, tytul, ciemny):
+    """Tylko do zrzutu: dorysowuje ramkę okna Windows 11 (pasek tytułu, zaokrąglenia, cień).
+
+    W Windows tę ramkę rysuje system — program jej nie zawiera.
+    """
+    from pathlib import Path
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+
+    dpr = wnetrze.devicePixelRatio()
+    w, h = wnetrze.width() / dpr, wnetrze.height() / dpr
+    pasek, m = 32, 40
+    obraz = QPixmap(int((w + 2 * m) * dpr), int((h + pasek + 2 * m) * dpr))
+    obraz.setDevicePixelRatio(dpr)
+    obraz.fill(QColor("#c9d6e6" if not ciemny else "#1b2633"))
+    p = QPainter(obraz)
+    p.setRenderHint(QPainter.Antialiasing)
+    for i in range(18, 0, -1):  # miękki cień
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 5))
+        p.drawRoundedRect(QRectF(m - i, m - i + 8, w + 2 * i, h + pasek + 2 * i), 8 + i, 8 + i)
+    okno = QPainterPath()
+    okno.addRoundedRect(QRectF(m, m, w, h + pasek), 8, 8)
+    p.setClipPath(okno)
+    tlo = QColor("#202020" if ciemny else "#f3f3f3")
+    p.fillRect(QRectF(m, m, w, pasek), tlo)
+    p.drawPixmap(int(m), int(m + pasek), wnetrze)
+    ikona = Path(__file__).resolve().parent.parent / "ikona.ico"
+    if ikona.exists():
+        p.drawPixmap(int(m + 12), int(m + 8), QIcon(str(ikona)).pixmap(16, 16))
+    tekst = QColor("#ffffff" if ciemny else "#1a1a1a")
+    p.setPen(tekst)
+    p.setFont(QFont("Inter", 9))
+    p.drawText(QRectF(m + 38, m, w, pasek), Qt.AlignVCenter, tytul)
+    p.setPen(QPen(tekst, 1))
+    x = m + w - 46 * 3  # przyciski: minimalizuj, maksymalizuj, zamknij
+    cy = m + pasek / 2
+    p.drawLine(int(x + 18), int(cy), int(x + 28), int(cy))
+    p.drawRoundedRect(QRectF(x + 46 + 18, cy - 5, 10, 10), 1.5, 1.5)
+    p.drawLine(int(x + 92 + 18), int(cy - 5), int(x + 92 + 28), int(cy + 5))
+    p.drawLine(int(x + 92 + 28), int(cy - 5), int(x + 92 + 18), int(cy + 5))
+    p.setClipping(False)
+    p.setPen(QPen(QColor(0, 0, 0, 40 if not ciemny else 90), 1))
+    p.setBrush(Qt.NoBrush)
+    p.drawPath(okno)
+    p.end()
+    return obraz
+
+
 if __name__ == "__main__":
     ciemny = len(sys.argv) > 1 and sys.argv[1] == "ciemny"
     app = QApplication(sys.argv)
@@ -120,5 +169,5 @@ if __name__ == "__main__":
     okno = Okno(ciemny)
     okno.show()
     if len(sys.argv) > 2:
-        QTimer.singleShot(1500, lambda: (okno.grab().save(sys.argv[2]), app.quit()))
+        QTimer.singleShot(1500, lambda: (z_ramka(okno.grab(), okno.windowTitle(), ciemny).save(sys.argv[2]), app.quit()))
     app.exec()
