@@ -88,9 +88,21 @@ Raport pokazuje tylko 35-znakowe numery KSeF. „Sprawdź tytuł w banku” nic 
 - na górze: „Pobrano N faktur, w tym M z numerem KSeF, od …”. Ta informacja znika razem z wersją cmd, a bez niej zły klucz albo zła data wyglądają jak masa „brak dopasowania”;
 - zamiast „potrzebny identyfikator zbiorczy”: „najwyżej 4 faktury w jednym przelewie”.
 
-### 11. Założenie do sprawdzenia: czy rejestr VAT w ogóle ma faktury przed zapłatą (1/7, ale może przekreślić sens dopasowania)
+### 11. Źródło faktur: rejestr VAT nie ma faktur przed zapłatą (POTWIERDZONE przez autora)
 
-Program pobiera faktury z rejestru VAT zakupu (`vatpurchasebooks`). Jeśli faktura trafia tam dopiero po zaksięgowaniu przez biuro, a klient płaci przed zaksięgowaniem, większość przelewów skończy się „brak dopasowania” albo zapasem po kwocie (punkt 1). Trzeba sprawdzić, czy API Betterfly udostępnia faktury odebrane z KSeF przed zaksięgowaniem.
+Program pobiera faktury z rejestru VAT zakupu (`vatpurchasebooks`). Autor potwierdził: **klienci płacą przed zaksięgowaniem**. W chwili eksportu paczki większości płaconych faktur nie ma więc w rejestrze. Program kończy wtedy na „brak dopasowania” albo, co gorsze, na zapasie po kwocie (punkt 1), który dobiera starszą fakturę.
+
+Co mówi dokumentacja API Betterfly (pomoc.comarchbetterfly.pl, strony „API – Informacje ogólne”, „API – Faktura zakupu”, „API – Rejestr VAT Zakupu”, „API – Filtrowanie zasobów”, stan na 2026-12-09):
+- Numer KSeF (`KsefNumber`, `KsefDate`) ma tylko `v1.8/vatpurchasebooks`, czyli rejestr VAT.
+- `v1.4/purchaseinvoices` (faktury zakupu w module handlowym) ma `Number` (numer wewnętrzny), `ReferenceNumber` (numer obcy, czyli numer faktury dostawcy), `GrossTotal`, `SellingPartyBankAccountNumber`, `PaymentStatus`. **Pola z numerem KSeF w dokumentacji nie ma.**
+- API nie ma osobnego zasobu dla faktur odebranych z KSeF, które czekają na przeniesienie do rejestru albo do faktur zakupu.
+- API obsługuje `$orderby`, `$skip` i `$top`. Limitu `$top` dokumentacja nie podaje.
+- `vatpurchasebooks` ma pola `Correction` i `CorrectedDocumentNumber`, więc korektę da się rozpoznać.
+
+Możliwe kierunki (do decyzji autora):
+- **A. Faktury z KSeF bezpośrednio** (API Krajowego Systemu e-Faktur, wyszukiwanie faktur otrzymanych). Faktura jest tam od razu po wystawieniu, niezależnie od księgowania. Wymaga tokenu KSeF klienta z prawem do przeglądania faktur. Dane: numer KSeF, numer faktury, NIP sprzedawcy, kwota brutto; rachunek dostawcy jest w treści faktury (XML), więc trzeba ją pobrać. To największa zmiana: nowe API, nowy klucz w okienku, dopasowanie po NIP zamiast po rachunku z Betterfly.
+- **B. Zmiana procesu w Betterfly:** klient przed eksportem paczki przenosi faktury odebrane z KSeF do faktur zakupu albo do rejestru VAT (Betterfly ma na to funkcję). Kod zostaje prawie bez zmian, ale wymaga dyscypliny od każdego klienta. Do sprawdzenia: czy `purchaseinvoices` zwraca numer KSeF, mimo że dokumentacja go nie wymienia.
+- **C. Bez zmiany źródła:** program działa tylko dla faktur już zaksięgowanych. Dla reszty każe uzupełnić ręcznie. Nie rozwiązuje problemu, o którym mówi autor.
 
 ### Ideal Final Result
 
@@ -132,12 +144,14 @@ Ustalone:
 1. Zostaje tylko program z okienkiem (decyzja autora).
 2. Program ma pobierać numery KSeF do paczki `.txt`, bo Betterfly nie robi tego sam (decyzja autora).
 
+3. Klienci płacą faktury **przed** zaksięgowaniem (odpowiedź autora). Rejestr VAT nie wystarcza jako źródło (punkt 11).
+4. Faktury bez rachunku zdarzają się **rzadko** (odpowiedź autora). Faktura bez rachunku, ale z NIP-em pasującym do dostawcy, może być wpisana bez ⚠. Faktura z nieznanym NIP-em: ⚠ i bez zmian.
+
 Otwarte, do decyzji przed wdrożeniem:
-1. **Faktury bez rachunku:** czy kontrola NIP z numeru KSeF wystarczy (bez ⚠, gdy NIP pasuje do dostawcy), czy zawsze ⚠. Zależy, jak często w Betterfly faktury nie mają rachunku: pytanie nadal bez odpowiedzi.
-2. **Rejestr VAT przed zapłatą:** czy klienci płacą faktury, które są już w rejestrze VAT zakupu w Betterfly? Jeśli nie, trzeba poszukać innego źródła faktur w API.
-3. Sprawdzanie sumy kwot: tak / nie.
-4. MPP > 140 znaków: zostawić bez zmian czy skracać `/TXT/`.
-5. Test: osobny plik czy w module.
+1. **Źródło faktur: A (API KSeF), B (proces w Betterfly) czy C (bez zmian)?** Od tego zależy reszta planu dopasowania.
+2. Sprawdzanie sumy kwot: tak / nie.
+3. MPP > 140 znaków: zostawić bez zmian czy skracać `/TXT/`.
+4. Test: osobny plik czy w module.
 
 Kolejność wdrożenia (każdy krok z testem):
 1. Usunięcie cmd + stany wyniku + licznik (B6) + polskie komunikaty + `report_callback_exception`.
