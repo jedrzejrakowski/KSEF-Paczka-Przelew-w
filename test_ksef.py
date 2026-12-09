@@ -112,6 +112,13 @@ def test():
     five = [inv(f"FV {n}/12/2026", f"1111111111-2026120{n}-AAAAAAAAAAAA-0{n}", 1, A) for n in range(1, 6)]
     l = ln(500, "FV 1/12/2026 FV 2/12/2026 FV 3/12/2026 FV 4/12/2026 FV 5/12/2026")
     assert run(l, five)[:2] == (l, UWAGA)
+    # cudzysłów w nazwie (jak w prawdziwej paczce z Betterfly) - odczytany poprawnie
+    l = ln(12300, "FV 15/12/2026|||").replace('"FIRMA"', '""ABC" JAN NOWAK ul|. Polna 1||"')
+    new, st, _ = run(l)
+    assert st == DOPISANO and title(new)[0] == K1 and new.replace(K1 + "|", "").replace("2026||", "2026|||") == l, new
+    # ... ale z przecinkiem w środku pola przesuwają się - uwaga zamiast cichego pominięcia
+    l = ln(12300, "FV 15/12/2026").replace('"FIRMA"', '""ABC, X" JAN NOWAK"')
+    assert run(l)[:2] == (l, UWAGA)
     # brakujące / puste pola w odpowiedzi API nie wywracają programu
     assert run(ln(100, "x"), [{"Number": None, "GrossTotal": None}, {}])[1] == UWAGA
 

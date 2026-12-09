@@ -240,6 +240,10 @@ def process_line(line, index):
     body = line.rstrip("\r\n")
     end = line[len(body):]
     f = split_fields(body)
+    # cudzysłów wewnątrz nazwy (np. ""ABC, X" SP Z O O") przesuwa pola - lepiej ostrzec niż pominąć po cichu
+    if f[0].strip('﻿" ') == "110" and any('"' in x and not (len(x) > 1 and x[0] == x[-1] == '"') for x in f):
+        return line, UWAGA, ("Nie umiem odczytać tego wiersza (cudzysłów albo przecinek w nazwie lub tytule). "
+                             "Sprawdź przelew ręcznie.")
     if len(f) < 15 or f[14].strip('"') not in ("51", "53"):  # 51 zwykły, 53 MPP; 71 = US
         return line, None, None
     to_acc = acc(f[6])
