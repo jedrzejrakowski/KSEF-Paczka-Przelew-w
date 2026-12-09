@@ -12,13 +12,27 @@ Program dopisuje numery KSeF do tytułów przelewów w paczce wyeksportowanej z 
 4. Kliknij **Dodaj numery KSeF**. Obok paczki powstanie plik z dopiskiem `_ksef`, np. `przelewy_ksef.txt`.
 5. Wgraj plik `_ksef` w bankowości. **Przed podpisaniem sprawdź tytuły przelewów**, zwłaszcza te oznaczone w programie znakiem ⚠.
 
+## Zanim wyeksportujesz paczkę
+
+Program bierze numery KSeF z **rejestru VAT zakupu** w Betterfly. Faktura odebrana z KSeF, której jeszcze nie przeniesiono do rejestru, nie zostanie znaleziona. Przed eksportem paczki przenieś do rejestru VAT zakupu faktury, które płacisz.
+
 ## Co program zmienia
 
-- **Przelew zwykły:** numer KSeF trafia do pierwszej linii tytułu, a dotychczasowy opis przesuwa się niżej. Przy kilku fakturach w jednym przelewie każdy numer dostaje osobną linię (najwyżej 4).
+- **Przelew zwykły:** numer KSeF trafia do pierwszej linii tytułu, a dotychczasowy opis przesuwa się niżej. Przy kilku fakturach w jednym przelewie każdy numer dostaje osobną linię (najwyżej 4). Jeśli opis się nie zmieści, jego koniec jest ucinany, a przelew dostaje ⚠.
 - **Przelew MPP:** numer KSeF zastępuje numer faktury w polu `/INV/`.
-- **Bez zmian zostają:** przelewy do US i ZUS, przelewy bez dopasowanej faktury oraz przelewy, które mają już numer KSeF.
+- **Bez zmian zostają:** przelewy do US i ZUS, przelewy, które mają już numer KSeF, i wszystkie przelewy oznaczone ⚠ z dopiskiem „uzupełnij ręcznie” albo „sprawdź ręcznie”.
 
-Faktura jest dopasowywana po numerze faktury w tytule i rachunku odbiorcy. Jeśli w tytule nie ma numeru, program szuka jednej faktury od tego odbiorcy na dokładnie tę kwotę.
+## Jak program dopasowuje faktury
+
+1. Szuka w tytule numeru faktury z rejestru. Numer musi stać osobno: faktura „1/2026” nie pasuje do tytułu „FV 11/2026”.
+2. Faktura musi mieć ten sam rachunek co przelew. Fakturę bez rachunku w Betterfly program przyjmuje tylko wtedy, gdy NIP sprzedawcy (początek numeru KSeF) należy do innej faktury z tym rachunkiem. W przelewie MPP NIP musi się zgadzać z polem `/IDC/`.
+3. Jeśli w tytule nie ma numeru faktury, program szuka jednej niezapłaconej faktury na ten rachunek i dokładnie tę kwotę. Taki przelew zawsze dostaje ⚠.
+
+⚠ oznacza też: kilka różnych faktur o tym samym numerze, faktura bez numeru KSeF, numer KSeF w tytule, który nie pasuje do faktur, tytuł MPP dłuższy niż 140 znaków po wpisaniu numeru, więcej niż 4 faktury w jednym przelewie.
+
+**Pliki `_ksef` zrobione wersją 1.0 zrób od nowa z oryginalnego eksportu Betterfly.** Wersja 1.0 mogła wpisać numer KSeF faktury innego dostawcy, jeśli ta faktura nie miała rachunku w Betterfly.
+
+Znane ograniczenia: numer z zerem na początku („01/2026” zamiast „1/2026”) i skrócony drugi numer („FV 15/12/2026, 16/12/2026”) nie zostaną rozpoznane.
 
 Obsługiwany format paczki: Elixir-O (plik tekstowy, pola rozdzielone przecinkami).
 
@@ -26,12 +40,7 @@ Obsługiwany format paczki: Elixir-O (plik tekstowy, pola rozdzielone przecinkam
 
 Wymagany Windows 10 lub nowszy i Python 3.10+. Kliknij dwa razy `zbuduj_exe.bat`. Gotowy program pojawi się w folderze `dist`.
 
-Wersja z wiersza poleceń, bez okienka:
-
-```
-python betterfly_ksef_przelewy.py paczka.txt --od 2026-06-01
-python betterfly_ksef_przelewy.py --test
-```
+Przed budowaniem skrypt uruchamia testy (`python test_ksef.py`). Jeśli test nie przejdzie, `.exe` nie powstanie.
 
 ## Licencja
 
