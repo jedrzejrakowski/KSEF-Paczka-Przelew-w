@@ -1,7 +1,12 @@
 name: Testy i KSeF-przelewy.exe
 
-# push obejmuje też tagi: tag vX.Y (np. v1.1) tworzy wydanie w Releases z gotowym exe
-on: [push, workflow_dispatch]
+# Wydanie: w GitHub Releases "Draft a new release", tag vX.Y (np. v1.1), Publish -> exe dołącza się sam.
+# Wypchnięcie samego tagu vX.Y też tworzy wydanie.
+on:
+  push:
+  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -30,6 +35,10 @@ jobs:
           path: dist/KSeF-przelewy.exe
       - name: Wydanie w Releases
         if: startsWith(github.ref, 'refs/tags/v')
-        run: gh release create "${{ github.ref_name }}" dist/KSeF-przelewy.exe --title "KSeF-przelewy ${{ github.ref_name }}" --notes "Pobierz KSeF-przelewy.exe ponizej i uruchom. Instrukcja i zasady dopasowania faktur w README."
+        # wydanie z interfejsu GitHuba już istnieje - wtedy tylko dołącz exe; sam tag - utwórz wydanie
+        run: >
+          gh release upload "${{ github.ref_name }}" dist/KSeF-przelewy.exe --clobber ||
+          gh release create "${{ github.ref_name }}" dist/KSeF-przelewy.exe --title "KSeF-przelewy ${{ github.ref_name }}"
+          --notes "Pobierz KSeF-przelewy.exe ponizej i uruchom. Instrukcja i zasady dopasowania faktur w README."
         env:
           GH_TOKEN: ${{ github.token }}
