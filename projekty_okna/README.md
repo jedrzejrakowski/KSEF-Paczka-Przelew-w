@@ -106,3 +106,23 @@ Ustawienia są w ciemnym pasku po lewej, wyniki zajmują resztę okna:
 
 Projekt 4 lepiej pasuje, jeśli paczki mają zwykle kilkadziesiąt przelewów i liczy się
 przeglądanie całej tabeli. Projekt 2 tylko zmienia wygląd, bez uproszczenia pracy.
+
+---
+
+## 5. Qt z wyglądem Windows 11 (`makieta_qt.py`)
+
+| Jasny | Ciemny |
+| --- | --- |
+| ![Qt jasny](qt_jasny.png) | ![Qt ciemny](qt_ciemny.png) |
+
+Okno zamiast w tkinterze jest w Qt (PySide6) z kontrolkami Fluent, czyli w stylu aplikacji
+Ustawienia z Windows 11: zaokrąglone karty, systemowe ikony, lista rozwijana zamiast wpisywania
+daty i pasek z podsumowaniem nad tabelą. Motyw jasny i ciemny przełącza się razem z systemem.
+
+- **Zależności:** `PySide6-Fluent-Widgets` (z nim PySide6). Exe urośnie z około 10 MB do 40–60 MB
+  i będzie startować 2–3 s dłużej.
+- **Licencja:** kontrolki Fluent są na GPLv3, więc cały program też musiałby być na GPLv3. Kod
+  i tak jest publiczny. Alternatywą bez GPL jest sam PySide6 (LGPL) z wbudowanym stylem
+  „windows11”. Wygląda prawie tak samo, ale ma mniej gotowych elementów.
+- **Zmiana w kodzie:** nowy plik okna (około 200 linii) i zmiana w budowaniu exe. Logika
+  i testy bez zmian.
