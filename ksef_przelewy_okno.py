@@ -1,4 +1,4 @@
-"""KSeF w przelewach - okienko do betterfly_ksef_przelewy.py (dla klientow, bez cmd)."""
+"""KSeF-przelewy: okienko, które dopisuje numery KSeF do paczki przelewów z Betterfly."""
 import json, os, subprocess, sys, urllib.error
 import tkinter as tk
 from datetime import date, timedelta
@@ -8,7 +8,9 @@ from tkinter import filedialog, messagebox, ttk
 import betterfly_ksef_przelewy as core
 
 ICON = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ikona.ico"  # _MEIPASS = wnetrze .exe
-CONFIG = Path(os.environ.get("APPDATA", Path.home())) / "KSeF-przelewy" / "klucz.bin"
+CONFIG = Path(os.environ.get("APPDATA", Path.home())) / "KSeF-przelewy" / "klucz.bin"  # ścieżki i formatu nie zmieniać
+VERSION = "1.1"
+ICONS = {core.DOPISANO: "✔", core.JUZ: "=", core.UWAGA: "⚠"}
 
 
 def _dpapi(data: bytes, protect: bool) -> bytes:
@@ -47,7 +49,7 @@ def save_key(cid, sec):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Numery KSeF w paczce przelewów")
+        self.title(f"Numery KSeF w paczce przelewów (wersja {VERSION})")
         self.minsize(640, 520)
         try:
             self.iconbitmap(default=str(ICON))
@@ -87,6 +89,12 @@ class App(tk.Tk):
         self.show = ttk.Button(self, text="Pokaż gotowy plik", command=self.reveal, state="disabled")
         self.show.pack(pady=8)
 
+    def report_callback_exception(self, exc, val, tb):
+        """Każdy nieprzewidziany błąd w okienku: komunikat zamiast cichego zawieszenia (exe nie ma konsoli)."""
+        self.configure(cursor="")
+        self.go.configure(state="normal")
+        self.fail(f"Nieoczekiwany błąd: {type(val).__name__}: {val}")
+
     def pick(self):
         p = filedialog.askopenfilename(title="Paczka przelewów z Betterfly",
                                        filetypes=[("Paczka przelewów", "*.txt *.pli *.csv"), ("Wszystkie pliki", "*.*")])
@@ -112,13 +120,13 @@ class App(tk.Tk):
         self.write("Pobieram faktury z Betterfly…")
         self.configure(cursor="watch")
         self.go.configure(state="disabled")
+        self.show.configure(state="disabled")
         self.update()
         try:
             invoices = core.fetch_invoices(core.get_token(cid, sec), since)
             self.result, report = core.convert(path, invoices)
         except urllib.error.HTTPError as e:
-            return self.fail("Betterfly odrzucił klucz API. Sprawdź Client ID i Client Secret."
-                             if e.code in (400, 401, 403) else f"Błąd Betterfly (HTTP {e.code}). Spróbuj za chwilę.")
+            return self.fail(f"Błąd Betterfly (HTTP {e.code}). Spróbuj za chwilę.")
         except urllib.error.URLError:
             return self.fail("Brak połączenia z Betterfly. Sprawdź internet.")
         except (ValueError, RuntimeError, OSError) as e:
@@ -126,16 +134,24 @@ class App(tk.Tk):
         finally:
             self.configure(cursor="")
             self.go.configure(state="normal")
-        if self.remember.get():
-            save_key(cid, sec)
-        elif CONFIG.exists():
-            CONFIG.unlink()
-        warn = [r for r in report if "BRAK" in r[2] or "zostawiam" in r[2]]
-        ok = [r for r in report if r not in warn]
-        lines = [f"{'⚠' if r in warn else '✔'}  {r[0][:35]:<35} {r[1]:>12,.2f} zł   {r[2]}" for r in report]
-        self.write(f"Numer KSeF dopisany w {len(ok)} z {len(report)} przelewów.\n"
-                   f"Gotowy plik: {self.result.name}\n"
-                   f"Przy ⚠ sprawdź tytuł w banku przed podpisaniem.\n\n" + "\n".join(lines))
+        key_note = ""
+        try:
+            if self.remember.get():
+                save_key(cid, sec)
+            elif CONFIG.exists():
+                CONFIG.unlink()
+        except OSError:
+            key_note = "Nie udało się zapamiętać klucza na tym komputerze (plik z numerami jest gotowy).\n"
+        changed = sum(r[4] for r in report)
+        warn = sum(r[2] == core.UWAGA for r in report)
+        with_ksef = sum(bool(i.get("KsefNumber")) for i in invoices)
+        lines = [f"{ICONS[r[2]]}  {r[0][:35]:<35} {r[1]:>12,.2f} zł   {r[3]}" for r in report]
+        self.write(f"Faktury z rejestru VAT zakupu od {since}: {len(invoices)} (z numerem KSeF: {with_ksef}).\n"
+                   + (f"Numer KSeF dopisany w {changed} z {len(report)} przelewów.\n" if changed
+                      else "Nie dopisano żadnego numeru KSeF.\n")
+                   + f"Gotowy plik: {self.result.name}\n"
+                   + (f"⚠ Do sprawdzenia: {warn}. Popraw te tytuły w banku przed podpisaniem.\n" if warn else "")
+                   + key_note + "\n" + "\n".join(lines))
         self.show.configure(state="normal")
 
     def fail(self, msg):

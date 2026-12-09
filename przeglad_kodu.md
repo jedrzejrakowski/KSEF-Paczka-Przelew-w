@@ -1,5 +1,7 @@
 # Przegląd kodu: KSeF-przelewy
 
+> **Stan:** punkty A1–A7 i B1–B6 poprawione w wersji 1.1 (szczegóły w `concepts_brief.md`). B7 bez zmian.
+
 * **Autor:** jedrzejrakowski
 * **Data:** 2026-12-09
 * **Zakres:** `betterfly_ksef_przelewy.py` (logika + dawna wersja cmd), `ksef_przelewy_okno.py` (okienko), `zbuduj_exe.bat`, `README.md`
