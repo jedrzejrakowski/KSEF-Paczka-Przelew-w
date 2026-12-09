@@ -22,13 +22,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: python -m pip install pyinstaller "PySide6-Essentials>=6.7"
       - run: python test_ksef.py
+      - run: python test_okno.py
+        env:
+          QT_QPA_PLATFORM: offscreen
       - name: Tag zgodny z VERSION w okienku
         if: startsWith(github.ref, 'refs/tags/v')
         run: python -c "import re,sys; v=re.search(r'VERSION = \"(.+?)\"', open('ksef_przelewy_okno.py', encoding='utf-8').read())[1]; sys.exit(0 if 'v'+v == '${{ github.ref_name }}' else 'Tag ${{ github.ref_name }} nie zgadza sie z VERSION = '+v)"
-      - run: python -m pip install pyinstaller
       # to samo polecenie co w zbuduj_exe.bat
       - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --icon ikona.ico --add-data "ikona.ico;." --name "KSeF-przelewy" ksef_przelewy_okno.py
+      - name: Zbudowany exe startuje
+        run: KSEF_AUTOTEST=1 timeout 120 ./dist/KSeF-przelewy.exe && ls -la dist/KSeF-przelewy.exe
       - uses: actions/upload-artifact@v4
         with:
           name: KSeF-przelewy

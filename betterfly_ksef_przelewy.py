@@ -6,13 +6,14 @@ Przelew MPP: numer KSeF zamiast numeru faktury w /INV/.
 Przelewy do US/ZUS zostają bez zmian. Wszystko, czego program nie jest pewien, oznacza jako „uwaga”.
 """
 import base64, json, re, urllib.error, urllib.parse, urllib.request
+from datetime import timedelta
 from pathlib import Path
 
 API = "https://app.comarchbetterfly.pl/api2/public"
 KSEF_RE = re.compile(r"\d{10}-\d{8}-[0-9A-F]{12}-[0-9A-F]{2}")
 DOPISANO, JUZ, UWAGA = "dopisano", "już było", "uwaga"
 BRAK = ("Nie znaleziono faktury. Jeśli jest w KSeF, przenieś ją w Betterfly do rejestru VAT zakupu "
-        "i uruchom program ponownie (sprawdź też datę „Faktury od”).")
+        "i uruchom program ponownie (sprawdź też zakres dat faktur).")
 
 
 def get_token(cid, secret):
@@ -32,11 +33,17 @@ def get_token(cid, secret):
     return token
 
 
-def fetch_invoices(token, since, max_pages=500):
-    """Wszystkie faktury z rejestru VAT zakupu od daty (także bez numeru KSeF - potrzebne do dopasowania)."""
+def fetch_invoices(token, since, max_pages=500, until=None):
+    """Faktury z rejestru VAT zakupu wystawione od daty since (i do daty until włącznie, jeśli podana).
+
+    Także bez numeru KSeF - potrzebne do dopasowania.
+    """
+    flt = f"IssueDate ge datetime'{since}'"
+    if until:  # "lt następny dzień" zamiast "le": data z godziną też łapie ostatni dzień
+        flt += f" and IssueDate lt datetime'{until + timedelta(days=1)}'"
     out, ids, skip, last = [], set(), 0, None
     for _ in range(max_pages):
-        q = urllib.parse.urlencode({"$filter": f"IssueDate ge datetime'{since}'", "$skip": skip, "$top": 100})
+        q = urllib.parse.urlencode({"$filter": flt, "$skip": skip, "$top": 100})
         req = urllib.request.Request(f"{API}/v1.8/vatpurchasebooks?{q}", headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=60) as r:
             page = json.load(r)
@@ -51,7 +58,7 @@ def fetch_invoices(token, since, max_pages=500):
         out += [i for i in page if i.get("Id") is None or i["Id"] not in ids]
         ids.update(page_ids)
         skip += len(page)  # nie 100: serwer może zwracać mniejsze strony
-    raise RuntimeError("Za dużo faktur w rejestrze od tej daty. Ustaw późniejszą datę „Faktury od”.")
+    raise RuntimeError("Za dużo faktur w rejestrze w tym okresie. Zawęź zakres dat.")
 
 
 def norm(s):
